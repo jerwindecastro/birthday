@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Birthday Fireworks</title>
+<style>
+body{margin:0;overflow:hidden;background:black;}
+canvas{display:block;}
+#tap{
+    position:absolute;
+    width:100%;
+    top:65%;
+    text-align:center;
+    color:#aaa;
+    font-family:Arial;
+}
+</style>
+</head>
+<body>
+
+<!-- Audio -->
+<audio id="bdayMusic" loop>
+  <source src="music.mp3" type="audio/mpeg">
+</audio>
+<audio id="fireworkSound" loop>
+  <source src="fireworks.mp3" type="audio/mpeg">
+</audio>
+
+<audio id="tapSound">
+<source src="tap.mp3" type="audio/mpeg">
+</audio>
+
+<canvas id="c"></canvas>
+<div id="tap">tap anywhere</div>
+
+<script>
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+resize();
+window.onresize=resize;
+
+/* ---------- Stars ---------- */
+let stars=[];
+for(let i=0;i<100;i++){
+    stars.push({
+        x:Math.random()*canvas.width,
+        y:Math.random()*canvas.height*0.7,
+        r:Math.random()*1.5+0.5,
+        alpha:Math.random(),
+        dAlpha:0.005+Math.random()*0.01
+    });
+}
+
+/* ---------- Text Particles ---------- */
+function createTextParticles(message, desiredX, desiredY){
+    const off=document.createElement("canvas");
+    const octx=off.getContext("2d");
+    off.width=canvas.width; off.height=canvas.height;
+
+    const lines=message.split("\n");
+    let fontSize=Math.min(100, Math.floor(canvas.width/10));
+    let lineHeight=fontSize*1.2;
+
+    while(lineHeight*lines.length>canvas.height*0.5 && fontSize>10){
+        fontSize-=2; lineHeight=fontSize*1.2;
+    }
+
+    octx.font=`bold ${fontSize}px Arial`;
+    octx.textAlign="left"; octx.textBaseline="top";
+
+    let maxLineWidth=0;
+    lines.forEach(line=>{const w=octx.measureText(line).width;if(w>maxLineWidth) maxLineWidth=w;});
+    const totalHeight=lineHeight*lines.length;
+
+    const x=Math.max(0,Math.min(desiredX-maxLineWidth/2,canvas.width-maxLineWidth));
+    const y=Math.max(0,Math.min(desiredY-totalHeight/2,canvas.height-totalHeight));
+
+    octx.fillStyle="white";
+    lines.forEach((line,i)=>{octx.fillText(line,x,y+i*lineHeight);});
+
+    const data=octx.getImageData(0,0,off.width,off.height).data;
+    const spacing=canvas.width<500?4:6;
+    const particles=[];
+    for(let py=0;py<off.height;py+=spacing){
+        for(let px=0;px<off.width;px+=spacing){
+            const idx=(py*off.width+px)*4;
+            if(data[idx+3]>150){
+                particles.push({
+                    x:desiredX,
+                    y:canvas.height*0.7,
+                    tx:px,
+                    ty:py,
+                    speed:Math.random()*0.02+0.03,
+                    color:`hsl(${Math.random()*360},100%,60%)`,
+                    sparkTimer:Math.random()*30
+                });
+            }
+        }
+    }
+    return particles;
+}
+
+/* ---------- Firework System ---------- */
+let rockets=[];
+let sparks=[];
+let textParticles=[];
+let started=false;
+let tapCount=0;
+let secretActive=false;
+
+function explode(x, y, color, count = 120) {
+    for (let i = 0; i < count; i++) {
+        sparks.push({
+            x: x,
+            y: y,
+            vx: Math.cos(Math.random() * Math.PI * 2) * (Math.random() * 4 + 1),
+            vy: Math.sin(Math.random() * Math.PI * 2) * (Math.random() * 4 + 1),
+            life: 1,
+            color: color,
+            r: Math.random() * 2 + 1
+        });
+    }
+
+    // Firework sound: only play if not already playing
+    const fireworkAudio = document.getElementById("fireworkSound");
+    if (fireworkAudio.paused) {
+        fireworkAudio.currentTime = 0;
+        fireworkAudio.volume = 0.08; // quieter than background music
+        fireworkAudio.play();
+    }
+}
+
+
+
+function launchRocket(x,y,color,big=false){
+    rockets.push({
+        x:x,
+        y:canvas.height,
+        targetY:y,
+        speed:3+Math.random()*2,
+        color:color,
+        big:big,
+        trail:[]
+    });
+}
+
+function start(){
+    if(started) return;
+    started=true;
+    document.getElementById("tap").style.display="none";
+    launchRocket(canvas.width/2, canvas.height*0.35, "white", true);
+    setTimeout(()=>{textParticles=createTextParticles("HAPPY BIRTHDAY\nCAROLINE", canvas.width/2, canvas.height/2);},2600);
+    setTimeout(()=>{
+        setInterval(()=>{
+            launchRocket(Math.random()*canvas.width, Math.random()*canvas.height*0.5+60, `hsl(${Math.random()*360},100%,60%)`);
+        },900);
+    },4500);
+}
+
+function randomColor(){return `hsl(${Math.random()*360},100%,60%)`; }
+
+function handleTap(x, y) {
+    start();
+    tapCount++;
+
+    // Play tap sound
+    const tapAudio = document.getElementById("tapSound");
+    tapAudio.currentTime = 0;
+    tapAudio.volume = 0.3;
+    tapAudio.play();
+
+    // Firework explosion at tap
+    explode(x, y, randomColor(), 140);
+
+    // Start background music if not playing
+    const music = document.getElementById("bdayMusic");
+    music.volume = 0.2;
+    if (music.paused) music.play();
+
+    if (tapCount >= 10 && !secretActive) {
+        secretActive = true;
+        textParticles = createTextParticles("I\nLOVE\nYOU CAROLINE", x, y);
+    }
+}
+
+
+
+canvas.addEventListener("click",(e)=>handleTap(e.clientX,e.clientY));
+canvas.addEventListener("touchstart",(e)=>{let t=e.touches[0]; handleTap(t.clientX,t.clientY);});
+
+/* ---------- Animation Loop ---------- */
+function animate(){
+    // Gradient sky
+    const grad=ctx.createLinearGradient(0,0,0,canvas.height);
+    grad.addColorStop(0,"#000022"); grad.addColorStop(1,"black");
+    ctx.fillStyle=grad; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Stars
+    stars.forEach(s=>{
+        s.alpha+=s.dAlpha;
+        if(s.alpha>1){s.alpha=1;s.dAlpha*=-1;}
+        if(s.alpha<0){s.alpha=0;s.dAlpha*=-1;}
+        ctx.globalAlpha=s.alpha; ctx.fillStyle="white";
+        ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+    });
+    ctx.globalAlpha=1;
+
+    // Rockets
+    rockets.forEach((r,i)=>{
+        r.trail.push({x:r.x,y:r.y});
+        if(r.trail.length>10) r.trail.shift(); // keep only last 10 points
+        r.y-=r.speed;
+
+        // Draw trail
+        ctx.strokeStyle=r.color;
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        for(let j=0;j<r.trail.length;j++){
+            const p=r.trail[j];
+            if(j===0) ctx.moveTo(p.x,p.y);
+            else ctx.lineTo(p.x,p.y);
+        }
+        ctx.stroke();
+
+        // Draw rocket head
+        ctx.fillStyle=r.color; ctx.beginPath(); ctx.arc(r.x,r.y,3,0,Math.PI*2); ctx.fill();
+
+        if(r.y <= r.targetY){
+              if(!r.soundPlayed){ 
+                 explode(r.x, r.y, r.big?"white":r.color, r.big?260:90);
+        	 r.soundPlayed = true; 
+    	      }
+    	   rockets.splice(i,1);
+	}
+
+    });
+
+    // Sparks
+    sparks.forEach((s,i)=>{
+        s.x+=s.vx; s.y+=s.vy; s.life-=0.015;
+        ctx.globalAlpha=s.life; ctx.fillStyle=s.color;
+        ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+        ctx.globalAlpha=1;
+        if(s.life<=0) sparks.splice(i,1);
+    });
+
+    // Text particles
+    textParticles.forEach(p=>{
+        p.x+=(p.tx-p.x)*p.speed; p.y+=(p.ty-p.y)*p.speed;
+        p.sparkTimer++;
+        let sparkAlpha=0.7+Math.sin(p.sparkTimer/5)*0.3;
+        ctx.globalAlpha=sparkAlpha; ctx.fillStyle=p.color;
+        ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fill();
+        ctx.globalAlpha=1;
+
+        if(Math.random()<0.003){
+            sparks.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*2,vy:(Math.random()-0.5)*2,life:0.5,color:p.color,r:1.5});
+        }
+    });
+
+    requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
